@@ -204,22 +204,22 @@
       const hexColor = makeTexture(1024, (c, s) => drawHexGrid(c, s, false), { repeat: [1.5, 1.5], srgb: true });
       const hexBump = makeTexture(1024, (c, s) => drawHexGrid(c, s, true), { repeat: [1.5, 1.5], srgb: false });
 
-      // 2) 全室淺暖灰橡木超耐磨地板 (Color + Roughness)
+      // 2) 全室淺暖灰橡木超耐磨地板 (沿 X 軸東西向延伸，1.2m 對應 6 條 20cm 寬板)
       const drawOakPlanks = (ctx, size, isRough) => {
         ctx.fillStyle = isRough ? '#b8b8b8' : '#b7aba0';
         ctx.fillRect(0, 0, size, size);
-        const cols = 6;
-        const rows = 4;
+        const rows = 6;
+        const cols = 2;
         const pw = size / cols;
         const ph = size / rows;
         let s = 17;
         const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 
-        for (let c = 0; c < cols; c++) {
-          const yOffset = (c % 2) * (ph * 0.5);
-          for (let r = -1; r <= rows; r++) {
-            const x = c * pw;
-            const y = r * ph + yOffset;
+        for (let r = 0; r < rows; r++) {
+          const xOffset = (r % 2) * (pw * 0.5);
+          for (let c = -1; c <= cols; c++) {
+            const x = c * pw + xOffset;
+            const y = r * ph;
             const shade = (rnd() - 0.5) * 14;
             if (isRough) {
               const g = Math.round(150 + shade);
@@ -232,20 +232,20 @@
             }
             ctx.fillRect(x + 1.5, y + 1.5, pw - 3, ph - 3);
 
-            // 木紋絲線
+            // 木紋絲線 (沿水平 X 軸東西向)
             ctx.strokeStyle = isRough ? 'rgba(110,110,110,0.22)' : 'rgba(120,104,90,0.18)';
             ctx.lineWidth = 1;
-            for (let gLine = 0; gLine < 18; gLine++) {
-              const gx = x + 4 + rnd() * (pw - 8);
+            for (let gLine = 0; gLine < 14; gLine++) {
+              const gy = y + 4 + rnd() * (ph - 8);
               ctx.beginPath();
-              ctx.moveTo(gx, y + 2);
+              ctx.moveTo(x + 2, gy);
               ctx.bezierCurveTo(
-                gx + (rnd() - 0.5) * 8,
-                y + ph * 0.35,
-                gx + (rnd() - 0.5) * 8,
-                y + ph * 0.7,
-                gx,
-                y + ph - 2
+                x + pw * 0.35,
+                gy + (rnd() - 0.5) * 7,
+                x + pw * 0.7,
+                gy + (rnd() - 0.5) * 7,
+                x + pw - 2,
+                gy
               );
               ctx.stroke();
             }
@@ -661,18 +661,41 @@
       `;
     }
 
-    function FloorZone({ x1, x2, z1, z2, mat, y = 0.002 }) {
+    function FloorZone({ x1, x2, z1, z2, mat, y = 0.002, tileSize = 1.2 }) {
       const w = x2 - x1;
       const d = z2 - z1;
       const cx = (x1 + x2) / 2;
       const cz = (z1 + z2) / 2;
+
+      const scaledMat = useMemo(() => {
+        const m = mat.clone();
+        const rx = w / tileSize;
+        const ry = d / tileSize;
+        if (m.map) {
+          m.map = m.map.clone();
+          m.map.repeat.set(rx, ry);
+          m.map.needsUpdate = true;
+        }
+        if (m.roughnessMap) {
+          m.roughnessMap = m.roughnessMap.clone();
+          m.roughnessMap.repeat.set(rx, ry);
+          m.roughnessMap.needsUpdate = true;
+        }
+        if (m.bumpMap) {
+          m.bumpMap = m.bumpMap.clone();
+          m.bumpMap.repeat.set(rx, ry);
+          m.bumpMap.needsUpdate = true;
+        }
+        return m;
+      }, [mat, w, d, tileSize]);
+
       return html`
         <group>
           <mesh position=${[cx, -0.04, cz]} receiveShadow>
             <boxGeometry args=${[w, 0.08, d]} />
             <meshStandardMaterial color="#d4cfc7" roughness="0.9" />
           </mesh>
-          <mesh position=${[cx, y, cz]} rotation=${[-Math.PI / 2, 0, 0]} receiveShadow material=${mat}>
+          <mesh position=${[cx, y, cz]} rotation=${[-Math.PI / 2, 0, 0]} receiveShadow material=${scaledMat}>
             <planeGeometry args=${[w, d]} />
           </mesh>
         </group>
@@ -735,8 +758,8 @@
           <!-- 3) 餐廳 & 100cm 走廊 -->
           <${FloorZone} x1=${-2.45} x2=${1.14} z1=${-0.87} z2=${2.13} mat=${mats.oakFloor} />
           <${FloorZone} x1=${-2.45} x2=${-1.33} z1=${-2.65} z2=${-0.87} mat=${mats.oakFloor} />
-          <!-- 4) 玄關六角花磚落塵區 (深150cm) -->
-          <${FloorZone} x1=${-1.52} x2=${1.14} z1=${2.13} z2=${3.65} mat=${mats.hexTile} y=${0.003} />
+          <!-- 4) 玄關六角花磚落塵區 (深150cm, 六角磚約22cm) -->
+          <${FloorZone} x1=${-1.52} x2=${1.14} z1=${2.13} z2=${3.65} mat=${mats.hexTile} y=${0.003} tileSize=${1.0} />
           <!-- 5) 書房 / 電腦房 (507x277cm, 精準閃開主浴與次浴) -->
           <${FloorZone} x1=${-6.35} x2=${-1.10} z1=${-4.28} z2=${-2.65} mat=${mats.oakFloor} />
           <${FloorZone} x1=${-6.35} x2=${-1.33} z1=${-2.65} z2=${-1.42} mat=${mats.oakFloor} />
@@ -771,7 +794,7 @@
           <${SmartWall} pos=${[-0.18, 0, 3.65]} size=${[2.72, WALL_H, WALL_T]} normal=${[0, 0, 1]} isOuter=${true} wallMode=${wallMode} material=${mats.wallPaint} />
           <${SmartWall} pos=${[-1.50, 0, 2.25]} size=${[WALL_T, WALL_H, 0.30]} normal=${[-1, 0, 0]} isOuter=${true} wallMode=${wallMode} material=${mats.wallPaint} />
           <${SmartWall} pos=${[-1.50, 0, 3.50]} size=${[WALL_T, WALL_H, 0.32]} normal=${[-1, 0, 0]} isOuter=${true} wallMode=${wallMode} material=${mats.wallPaint} />
-          <${SmartWall} pos=${[-1.96, 0, 2.65]} size=${[0.98, WALL_H, 0.90]} normal=${[0, 0, 1]} isOuter=${true} wallMode=${wallMode} material=${mats.wallPaint} />
+          <${SmartWall} pos=${[-1.96, 0, 2.77]} size=${[0.98, WALL_H, 0.66]} normal=${[0, 0, 1]} isOuter=${true} wallMode=${wallMode} material=${mats.wallPaint} />
           <${SmartWall} pos=${[-4.42, 0, 3.10]} size=${[3.96, WALL_H, WALL_T]} normal=${[0, 0, 1]} isOuter=${true} wallMode=${wallMode} material=${mats.wallPaint} />
 
           <!-- 西外牆 -->
@@ -798,10 +821,10 @@
           <${DoorFrame} pos=${[-2.45, 0, -0.88]} width=${0.84} height=${2.15} rotY=${Math.PI / 2} mats=${mats} />
           <${SmartWall} pos=${[-4.40, 0, 1.00]} size=${[3.90, WALL_H, WALL_T]} wallMode=${wallMode} material=${mats.wallPaint} />
 
-          <!-- 廚房東入口牆 (X=-2.45, 中央 Z:[+1.44, +2.38] 留94cm門洞對準走道) -->
-          <${SmartWall} pos=${[-2.45, 0, 1.22]} size=${[WALL_T, WALL_H, 0.44]} wallMode=${wallMode} material=${mats.wallPaint} />
-          <${SmartWall} pos=${[-2.45, 0, 2.74]} size=${[WALL_T, WALL_H, 0.72]} wallMode=${wallMode} material=${mats.wallPaint} />
-          <${DoorFrame} pos=${[-2.45, 0, 1.91]} width=${0.94} height=${2.18} rotY=${Math.PI / 2} mats=${mats} />
+          <!-- 廚房東入口牆 (X=-2.45, 中央 Z:[+1.46, +2.44] 留98cm門洞對準走道與結構柱齊平) -->
+          <${SmartWall} pos=${[-2.45, 0, 1.23]} size=${[WALL_T, WALL_H, 0.46]} wallMode=${wallMode} material=${mats.wallPaint} />
+          <${SmartWall} pos=${[-2.45, 0, 2.77]} size=${[WALL_T, WALL_H, 0.66]} wallMode=${wallMode} material=${mats.wallPaint} />
+          <${DoorFrame} pos=${[-2.45, 0, 1.95]} width=${0.98} height=${2.18} rotY=${Math.PI / 2} mats=${mats} />
 
           <mesh position=${[4.42, 2.55, 1.66]} material=${mats.wallPaint} receiveShadow><boxGeometry args=${[0.36, 0.52, 3.18]} /></mesh>
 
@@ -856,28 +879,47 @@
       `;
     }
 
-    function EntrywayAndDining({ mats, isNight }) {
+    function EntrywayAndDining({ mats, isNight, wallMode }) {
+      const isHalf = wallMode === 'half';
       return html`
         <group>
           <!-- 1) 玄關白色金框大門 (X=-1.48, Z=+2.88) -->
           <group position=${[-1.48, 0, 2.88]}>
-            <mesh position=${[0, 1.08, 0]} material=${mats.cabinetWhite} castShadow receiveShadow><boxGeometry args=${[0.05, 2.16, 0.94]} /></mesh>
-            <mesh position=${[0.028, 1.08, 0]}><boxGeometry args=${[0.006, 1.85, 0.70]} /><meshStandardMaterial color="#b0925a" roughness="0.35" metalness="0.75" /></mesh>
-            <mesh position=${[0.032, 1.08, 0]} material=${mats.cabinetWhite}><boxGeometry args=${[0.006, 1.81, 0.66]} /></mesh>
+            <mesh position=${[0, isHalf ? 0.62 : 1.08, 0]} material=${mats.cabinetWhite} castShadow receiveShadow><boxGeometry args=${[0.05, isHalf ? 1.24 : 2.16, 0.94]} /></mesh>
+            ${!isHalf && html`
+              <group>
+                <mesh position=${[0.028, 1.08, 0]}><boxGeometry args=${[0.006, 1.85, 0.70]} /><meshStandardMaterial color="#b0925a" roughness="0.35" metalness="0.75" /></mesh>
+                <mesh position=${[0.032, 1.08, 0]} material=${mats.cabinetWhite}><boxGeometry args=${[0.006, 1.81, 0.66]} /></mesh>
+              </group>
+            `}
             <mesh position=${[0.04, 1.0, -0.36]} material=${mats.metalSilver}><boxGeometry args=${[0.04, 0.025, 0.12]} /></mesh>
           </group>
 
-          <!-- 2) 玄關東側懸空衣帽櫃 W68 (X=+0.855, Z=+2.47) & 懸空上下鞋櫃 W82 (Z=+3.22) -->
+          <!-- 2) 玄關東側懸空衣帽櫃 W68 (雙門分割) & 懸空上下鞋櫃 W82 (雙門分割) -->
           <group position=${[0.855, 0, 2.47]}>
-            <${RoundedBox} args=${[0.45, 2.38, 0.68]} radius=${0.02} position=${[0, 1.41, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            ${isHalf
+              ? html`<${RoundedBox} args=${[0.45, 1.02, 0.68]} radius=${0.015} position=${[0, 0.73, 0]} material=${mats.lightWood} castShadow receiveShadow />`
+              : html`
+                <group>
+                  <${RoundedBox} args=${[0.45, 2.38, 0.336]} radius=${0.012} position=${[0, 1.41, -0.17]} material=${mats.lightWood} castShadow receiveShadow />
+                  <${RoundedBox} args=${[0.45, 2.38, 0.336]} radius=${0.012} position=${[0, 1.41, 0.17]} material=${mats.lightWood} castShadow receiveShadow />
+                </group>
+              `
+            }
           </group>
           <group position=${[0.855, 0, 3.22]}>
-            <${RoundedBox} args=${[0.45, 1.05, 0.82]} radius=${0.008} position=${[0, 2.08, 0]} material=${mats.lightWood} castShadow receiveShadow />
-            <mesh position=${[0.18, 1.32, 0]} material=${mats.lightWood}><boxGeometry args=${[0.08, 0.52, 0.82]} /></mesh>
+            ${!isHalf && html`
+              <group>
+                <${RoundedBox} args=${[0.45, 1.05, 0.405]} radius=${0.008} position=${[0, 2.08, -0.205]} material=${mats.lightWood} castShadow receiveShadow />
+                <${RoundedBox} args=${[0.45, 1.05, 0.405]} radius=${0.008} position=${[0, 2.08, 0.205]} material=${mats.lightWood} castShadow receiveShadow />
+                <mesh position=${[0.18, 1.32, 0]} material=${mats.lightWood}><boxGeometry args=${[0.08, 0.52, 0.82]} /></mesh>
+              </group>
+            `}
             <mesh position=${[0, 1.06, 0]} material=${mats.counterGray} receiveShadow><boxGeometry args=${[0.45, 0.035, 0.82]} /></mesh>
-            <${RoundedBox} args=${[0.45, 0.82, 0.82]} radius=${0.008} position=${[0, 0.64, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.45, 0.82, 0.405]} radius=${0.008} position=${[0, 0.64, -0.205]} material=${mats.lightWood} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.45, 0.82, 0.405]} radius=${0.008} position=${[0, 0.64, 0.205]} material=${mats.lightWood} castShadow receiveShadow />
             <${EeveeFigurine} position=${[-0.02, 1.08, -0.14]} />
-            <mesh position=${[-0.19, 1.34, 0.22]} material=${mats.cabinetWhite}><boxGeometry args=${[0.02, 0.07, 0.11]} /></mesh>
+            ${!isHalf && html`<mesh position=${[-0.19, 1.34, 0.22]} material=${mats.cabinetWhite}><boxGeometry args=${[0.02, 0.07, 0.11]} /></mesh>`}
             ${[-0.24, 0.0, 0.24].map((zOff, idx) => html`
               <group key=${idx} position=${[-0.06, 0.03, zOff]}>
                 <mesh position=${[0, 0, -0.05]} castShadow><boxGeometry args=${[0.24, 0.06, 0.09]} /><meshStandardMaterial color=${idx === 1 ? '#d89aa6' : idx === 2 ? '#1e2022' : '#c6bfb5'} roughness="0.7" /></mesh>
@@ -887,41 +929,60 @@
             ${isNight && html`<pointLight position=${[-0.15, 0.18, 0]} intensity=${0.6} distance=${1.4} color="#ffd7a8" />`}
           </group>
 
-          <!-- 3) 洞洞板與餐邊咖啡櫃組合 (X:[-1.47, -0.28], W1.19, 東側留 91cm 玄關開口) -->
+          <!-- 3) 洞洞板與餐邊咖啡櫃組合 (X:[-1.47, -0.28], W1.19, 實心木紋背板分隔) -->
           <group position=${[-0.875, 0, 1.855]}>
+            <!-- 實心淺橡木背板 (避免從咖啡櫃看穿到洞洞板孔洞) -->
+            <mesh position=${[0, isHalf ? 0.62 : 1.32, 0.24]} material=${mats.lightWood} castShadow receiveShadow>
+              <boxGeometry args=${[1.19, isHalf ? 1.24 : 2.64, 0.02]} />
+            </mesh>
             <!-- 南面 (Z=+2.12)：木質洞洞板 W1.19*D0.04 -->
-            <mesh position=${[0, 1.32, 0.265]} material=${mats.pegboard} castShadow receiveShadow><boxGeometry args=${[1.19, 2.64, 0.04]} /></mesh>
-            <mesh position=${[-0.35, 1.62, 0.38]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.30, 0.025, 0.20]} /></mesh>
-            <mesh position=${[0.22, 1.74, 0.38]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.44, 0.025, 0.20]} /></mesh>
-            <mesh position=${[0.25, 2.16, 0.38]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.32, 0.025, 0.20]} /></mesh>
-            <mesh position=${[-0.25, 1.32, 0.30]} material=${mats.cabinetWhite} castShadow><boxGeometry args=${[0.08, 0.20, 0.04]} /></mesh>
+            <mesh position=${[0, isHalf ? 0.62 : 1.32, 0.265]} material=${mats.pegboard} castShadow receiveShadow>
+              <boxGeometry args=${[1.19, isHalf ? 1.24 : 2.64, 0.03]} />
+            </mesh>
+            ${!isHalf && html`
+              <group>
+                <mesh position=${[-0.35, 1.62, 0.38]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.30, 0.025, 0.20]} /></mesh>
+                <mesh position=${[0.22, 1.74, 0.38]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.44, 0.025, 0.20]} /></mesh>
+                <mesh position=${[0.25, 2.16, 0.38]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.32, 0.025, 0.20]} /></mesh>
+                <mesh position=${[-0.25, 1.32, 0.30]} material=${mats.cabinetWhite} castShadow><boxGeometry args=${[0.08, 0.20, 0.04]} /></mesh>
+              </group>
+            `}
             <mesh position=${[-0.38, 1.18, 0.295]} material=${mats.cabinetWhite}><boxGeometry args=${[0.07, 0.11, 0.015]} /></mesh>
             ${[-0.06, 0.16].map((xOff, i) => html`
-              <group key=${i} position=${[xOff, 1.12, 0.34]}>
-                <mesh castShadow><boxGeometry args=${[0.19, 0.72, 0.09]} /><meshStandardMaterial color="#18191c" roughness="0.82" /></mesh>
-                <mesh position=${[0, 0.39, -0.02]} castShadow><sphereGeometry args=${[0.07, 10, 10]} /><meshStandardMaterial color="#18191c" roughness="0.85" /></mesh>
+              <group key=${i} position=${[xOff, 0.88, 0.34]}>
+                <mesh castShadow><boxGeometry args=${[0.19, isHalf ? 0.50 : 0.72, 0.09]} /><meshStandardMaterial color="#18191c" roughness="0.82" /></mesh>
+                ${!isHalf && html`<mesh position=${[0, 0.39, -0.02]} castShadow><sphereGeometry args=${[0.07, 10, 10]} /><meshStandardMaterial color="#18191c" roughness="0.85" /></mesh>`}
               </group>
             `)}
             <mesh position=${[0.44, 0.18, 0.48]} material=${mats.metalSilver} castShadow><cylinderGeometry args=${[0.13, 0.12, 0.36, 20]} /></mesh>
 
-            <!-- 北面 (Z:[+1.61, +2.10], D0.49)：餐邊咖啡櫃 W1.19*D0.49 -->
-            <${RoundedBox} args=${[1.19, 0.92, 0.49]} radius=${0.008} position=${[0, 2.08, 0]} material=${mats.lightWood} castShadow receiveShadow />
-            <mesh position=${[0, 1.44, -0.06]} material=${mats.lightWood} castShadow><boxGeometry args=${[1.15, 0.025, 0.26]} /></mesh>
-            <mesh position=${[0.42, 1.56, -0.15]} material=${mats.cabinetWhite} castShadow><boxGeometry args=${[0.24, 0.10, 0.13]} /></mesh>
-            <mesh position=${[0.08, 1.53, -0.06]} material=${mats.metalSilver} castShadow><cylinderGeometry args=${[0.045, 0.055, 0.14, 16]} /></mesh>
+            <!-- 北面 (Z:[+1.61, +2.10], D0.49)：餐邊咖啡櫃 W1.19*D0.49 (三門分割縫) -->
+            ${!isHalf && html`
+              <group>
+                ${[-0.395, 0, 0.395].map((dx, i) => html`
+                  <${RoundedBox} key=${i} args=${[0.39, 0.92, 0.49]} radius=${0.008} position=${[dx, 2.08, 0]} material=${mats.lightWood} castShadow receiveShadow />
+                `)}
+                <mesh position=${[0, 1.44, -0.04]} material=${mats.lightWood} castShadow><boxGeometry args=${[1.15, 0.025, 0.26]} /></mesh>
+                <mesh position=${[0.42, 1.56, -0.15]} material=${mats.cabinetWhite} castShadow><boxGeometry args=${[0.24, 0.10, 0.13]} /></mesh>
+                <mesh position=${[0.08, 1.53, -0.05]} material=${mats.metalSilver} castShadow><cylinderGeometry args=${[0.045, 0.055, 0.14, 16]} /></mesh>
+              </group>
+            `}
             <mesh position=${[0, 0.92, 0]} material=${mats.counterGray} receiveShadow><boxGeometry args=${[1.19, 0.035, 0.49]} /></mesh>
-            <group position=${[0.02, 1.09, -0.08]}>
-              <mesh castShadow><torusGeometry args=${[0.12, 0.052, 16, 28]} /><meshPhysicalMaterial color="#a6192e" roughness="0.22" metalness="0.35" clearcoat="0.7" /></mesh>
-              <mesh position=${[0, -0.13, 0.02]} material=${mats.metalDark}><boxGeometry args=${[0.18, 0.03, 0.16]} /></mesh>
+            <!-- 雀巢 Circolo 膠囊咖啡機 (真實尺寸 W31.6*D19.6*H31.2cm) -->
+            <group position=${[0.02, 1.07, -0.06]} scale=${[0.85, 0.85, 0.55]}>
+              <mesh castShadow><torusGeometry args=${[0.115, 0.048, 16, 28]} /><meshPhysicalMaterial color="#a6192e" roughness="0.22" metalness="0.35" clearcoat="0.7" /></mesh>
+              <mesh position=${[0, -0.13, 0.02]} material=${mats.metalDark}><boxGeometry args=${[0.18, 0.03, 0.20]} /></mesh>
             </group>
-            <mesh position=${[0.32, 1.09, 0.04]} rotation=${[0.08, 0, 0]} material=${mats.artFrame} castShadow><boxGeometry args=${[0.22, 0.28, 0.02]} /></mesh>
-            <${RoundedBox} args=${[0.58, 0.22, 0.48]} radius=${0.006} position=${[-0.295, 0.78, 0]} material=${mats.cabinetWhite} castShadow />
-            <${RoundedBox} args=${[0.58, 0.22, 0.48]} radius=${0.006} position=${[0.295, 0.78, 0]} material=${mats.cabinetWhite} castShadow />
-            <${RoundedBox} args=${[1.19, 0.65, 0.48]} radius=${0.008} position=${[0, 0.34, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            <mesh position=${[0.32, 1.08, 0.04]} rotation=${[0.08, 0, 0]} material=${mats.artFrame} castShadow><boxGeometry args=${[0.20, 0.26, 0.02]} /></mesh>
+            <${RoundedBox} args=${[0.585, 0.22, 0.48]} radius=${0.006} position=${[-0.295, 0.78, 0]} material=${mats.cabinetWhite} castShadow />
+            <${RoundedBox} args=${[0.585, 0.22, 0.48]} radius=${0.006} position=${[0.295, 0.78, 0]} material=${mats.cabinetWhite} castShadow />
+            ${[-0.395, 0, 0.395].map((dx, i) => html`
+              <${RoundedBox} key=${i} args=${[0.39, 0.65, 0.48]} radius=${0.008} position=${[dx, 0.34, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            `)}
             <${RoundedBox} args=${[0.26, 0.64, 0.26]} radius=${0.07} position=${[0.74, 0.32, -0.22]} material=${mats.cabinetWhite} castShadow />
           </group>
 
-          <!-- 4) 餐廳餐桌 W126*D80 (X=-0.75, Z=+0.40, 北距次浴牆81cm / 南距咖啡櫃81cm, 絕不撞牆) -->
+          <!-- 4) 餐廳餐桌 W126*D80 (X=-0.75, Z=+0.40) + 3盞圓潤半球碗狀馬卡龍吊燈 -->
           <group position=${[-0.75, 0, 0.40]}>
             <${RoundedBox} args=${[1.26, 0.04, 0.80]} radius=${0.01} position=${[0, 0.74, 0]} material=${mats.lightWood} castShadow receiveShadow />
             ${[[-0.56, -0.33], [0.56, -0.33], [-0.56, 0.33], [0.56, 0.33]].map(([lx, lz], i) => html`
@@ -946,16 +1007,19 @@
                 `)}
               </group>
             `)}
-            ${[
-              { x: -0.38, color: '#6b9b7d' },
+            ${!isHalf && [
+              { x: -0.36, color: '#6b9b7d' },
               { x: 0.0, color: '#e6c665' },
-              { x: 0.38, color: '#d48688' }
+              { x: 0.36, color: '#d48688' }
             ].map((lamp, idx) => html`
               <group key=${idx} position=${[lamp.x, 1.56, 0]}>
-                <mesh position=${[0, 0.62, 0]} material=${mats.metalDark}><cylinderGeometry args=${[0.004, 0.004, 1.24, 8]} /></mesh>
-                <mesh position=${[0, 0.12, 0]} material=${mats.lightWood}><cylinderGeometry args=${[0.025, 0.032, 0.07, 12]} /></mesh>
-                <mesh castShadow><coneGeometry args=${[0.13, 0.16, 20, 1, true]} /><meshStandardMaterial color=${lamp.color} roughness="0.4" side=${THREE.DoubleSide} /></mesh>
-                <mesh position=${[0, -0.02, 0]}><sphereGeometry args=${[0.03, 12, 12]} /><meshStandardMaterial color="#fffbeb" emissive="#ffdfa8" emissiveIntensity=${isNight ? 2.6 : 1.0} /></mesh>
+                <mesh position=${[0, 0.64, 0]} material=${mats.metalDark}><cylinderGeometry args=${[0.004, 0.004, 1.24, 8]} /></mesh>
+                <mesh position=${[0, 0.13, 0]} material=${mats.lightWood}><cylinderGeometry args=${[0.022, 0.028, 0.055, 12]} /></mesh>
+                <mesh castShadow>
+                  <sphereGeometry args=${[0.115, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+                  <meshStandardMaterial color=${lamp.color} roughness="0.38" side=${THREE.DoubleSide} />
+                </mesh>
+                <mesh position=${[0, 0.02, 0]}><sphereGeometry args=${[0.028, 12, 12]} /><meshStandardMaterial color="#fffbeb" emissive="#ffdfa8" emissiveIntensity=${isNight ? 2.6 : 1.0} /></mesh>
               </group>
             `)}
           </group>
@@ -972,7 +1036,8 @@
       `;
     }
 
-    function LivingRoomAndBalcony({ mats, isNight }) {
+    function LivingRoomAndBalcony({ mats, isNight, wallMode }) {
+      const isHalf = wallMode === 'half';
       return html`
         <group>
           <!-- 1) 三人座沙發 W260*D95 (X=+3.12, Z=+0.64) -->
@@ -992,12 +1057,12 @@
             <${RoundedBox} args=${[0.54, 0.14, 0.65]} radius=${0.03} position=${[-0.95, 0.49, 0.16]} material=${mats.fabricBlueGray} castShadow />
           </group>
 
-          <!-- 2) 黑色 LG AeroTower 空氣清淨機 (X=+1.50, Z=+0.45) -->
+          <!-- 2) 黑色 LG AeroTower 空氣清淨機 (真實直徑 26.5cm x 高 112cm) -->
           <group position=${[1.50, 0, 0.45]}>
-            <mesh position=${[0, 0.38, 0]} material=${mats.metalDark} castShadow><cylinderGeometry args=${[0.16, 0.18, 0.76, 24]} /></mesh>
-            <mesh position=${[0, 0.86, 0]} rotation=${[0.4, 0.5, 0]} material=${mats.metalDark} castShadow><cylinderGeometry args=${[0.14, 0.14, 0.24, 24]} /></mesh>
-            <mesh position=${[0.04, 0.96, 0.04]} rotation=${[-Math.PI / 2 + 0.4, 0, -0.4]}>
-              <ringGeometry args=${[0.095, 0.115, 24]} />
+            <mesh position=${[0, 0.42, 0]} material=${mats.metalDark} castShadow><cylinderGeometry args=${[0.125, 0.132, 0.84, 24]} /></mesh>
+            <mesh position=${[0, 0.94, 0]} rotation=${[0.4, 0.5, 0]} material=${mats.metalDark} castShadow><cylinderGeometry args=${[0.11, 0.115, 0.24, 24]} /></mesh>
+            <mesh position=${[0.035, 1.04, 0.035]} rotation=${[-Math.PI / 2 + 0.4, 0, -0.4]}>
+              <ringGeometry args=${[0.075, 0.095, 24]} />
               <meshStandardMaterial color="#34d399" emissive="#10b981" emissiveIntensity="2.4" side=${THREE.DoubleSide} />
             </mesh>
           </group>
@@ -1031,18 +1096,18 @@
           <mesh position=${[4.15, 0.52, 2.98]} material=${mats.cabinetWhite} castShadow><cylinderGeometry args=${[0.08, 0.1, 1.04, 16]} /></mesh>
           <${RoundedBox} args=${[0.34, 0.58, 0.42]} radius=${0.03} position=${[4.30, 0.29, 2.92]} material=${mats.metalDark} castShadow />
 
-          <!-- 5) 東落地窗雙層立體窗簾 & 冷氣 -->
+          <!-- 5) 東落地窗雙層立體窗簾 & 冷氣 (半高剖切降至1.24m) -->
           <group position=${[4.46, 0, 1.66]}>
             ${Array.from({ length: 18 }).map((_, i) => html`
-              <mesh key=${i} position=${[0, 1.24, -0.85 + i * 0.1]} material=${mats.sheerCurtain}><cylinderGeometry args=${[0.035, 0.035, 2.42, 10]} /></mesh>
+              <mesh key=${i} position=${[0, isHalf ? 0.62 : 1.24, -0.85 + i * 0.1]} material=${mats.sheerCurtain}><cylinderGeometry args=${[0.035, 0.035, isHalf ? 1.24 : 2.42, 10]} /></mesh>
             `)}
             ${Array.from({ length: 6 }).map((_, i) => html`
-              <mesh key=${i} position=${[-0.04, 1.24, -1.35 + i * 0.075]} material=${mats.fabricCurtain} castShadow><cylinderGeometry args=${[0.04, 0.04, 2.42, 10]} /></mesh>
+              <mesh key=${i} position=${[-0.04, isHalf ? 0.62 : 1.24, -1.35 + i * 0.075]} material=${mats.fabricCurtain} castShadow><cylinderGeometry args=${[0.04, 0.04, isHalf ? 1.24 : 2.42, 10]} /></mesh>
             `)}
             ${Array.from({ length: 6 }).map((_, i) => html`
-              <mesh key=${i} position=${[-0.04, 1.24, 0.95 + i * 0.075]} material=${mats.fabricCurtain} castShadow><cylinderGeometry args=${[0.04, 0.04, 2.42, 10]} /></mesh>
+              <mesh key=${i} position=${[-0.04, isHalf ? 0.62 : 1.24, 0.95 + i * 0.075]} material=${mats.fabricCurtain} castShadow><cylinderGeometry args=${[0.04, 0.04, isHalf ? 1.24 : 2.42, 10]} /></mesh>
             `)}
-            <${RoundedBox} args=${[0.24, 0.30, 1.02]} radius=${0.03} position=${[-0.18, 2.52, 0]} material=${mats.cabinetWhite} castShadow />
+            ${!isHalf && html`<${RoundedBox} args=${[0.24, 0.30, 1.02]} radius=${0.03} position=${[-0.18, 2.52, 0]} material=${mats.cabinetWhite} castShadow />`}
           </group>
 
           <!-- 6) 前陽台固定拖布盆組 W52*D43*H71 -->
@@ -1055,7 +1120,8 @@
       `;
     }
 
-    function KitchenAndLaundry({ mats, isNight }) {
+    function KitchenAndLaundry({ mats, isNight, wallMode }) {
+      const isHalf = wallMode === 'half';
       return html`
         <group>
           <!-- 廚房門外餐廳側：白色 LG 除濕機 (X=-2.22, Z=+2.42) -->
@@ -1065,39 +1131,67 @@
           </group>
 
           <!-- 南排廚具與冰箱 (中心 Z=+2.74, 深0.60m) -->
-          <${RoundedBox} args=${[0.65, 1.90, 0.65]} radius=${0.015} position=${[-2.91, 0.95, 2.71]} material=${mats.fridgeMetal} castShadow receiveShadow />
+          <!-- 1) 日立 313L 雙門冰箱 (W59.5*D65*H190cm, 雙門分割) -->
+          <group position=${[-2.91, 0, 2.71]}>
+            <${RoundedBox} args=${[0.595, isHalf ? 1.24 : 1.90, 0.62]} radius=${0.015} position=${[0, isHalf ? 0.62 : 0.95, 0]} material=${mats.fridgeMetal} castShadow receiveShadow />
+            ${!isHalf && html`
+              <group>
+                <${RoundedBox} args=${[0.59, 1.22, 0.03]} radius=${0.01} position=${[0, 1.27, -0.315]} material=${mats.fridgeMetal} castShadow />
+                <${RoundedBox} args=${[0.59, 0.62, 0.03]} radius=${0.01} position=${[0, 0.33, -0.315]} material=${mats.fridgeMetal} castShadow />
+              </group>
+            `}
+          </group>
+          <!-- 2) 電器櫃 W60*D60 -->
           <${RoundedBox} args=${[0.60, 0.86, 0.60]} radius=${0.008} position=${[-3.61, 0.43, 2.74]} material=${mats.lightWood} castShadow />
-          <${RoundedBox} args=${[0.60, 0.72, 0.60]} radius=${0.008} position=${[-3.61, 1.78, 2.74]} material=${mats.cabinetWhite} castShadow />
+          ${!isHalf && html`<${RoundedBox} args=${[0.60, 0.72, 0.60]} radius=${0.008} position=${[-3.61, 1.78, 2.74]} material=${mats.cabinetWhite} castShadow />`}
+          <!-- 3) 一字流理台 238cm (W80水槽雙門 + W60烘碗機 + W90瓦斯爐雙抽 + 裝飾板) -->
           <group position=${[-5.10, 0, 2.74]}>
-            <mesh position=${[0, 0.43, 0]} material=${mats.lightWood} castShadow receiveShadow><boxGeometry args=${[2.38, 0.86, 0.60]} /></mesh>
+            <${RoundedBox} args=${[0.39, 0.86, 0.60]} radius=${0.006} position=${[0.99, 0.43, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.39, 0.86, 0.60]} radius=${0.006} position=${[0.59, 0.43, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.59, 0.86, 0.60]} radius=${0.006} position=${[0.09, 0.43, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.89, 0.42, 0.60]} radius=${0.006} position=${[-0.66, 0.64, 0]} material=${mats.lightWood} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.89, 0.42, 0.60]} radius=${0.006} position=${[-0.66, 0.21, 0]} material=${mats.lightWood} castShadow receiveShadow />
             <mesh position=${[0, 0.875, 0]} material=${mats.cabinetWhite} receiveShadow><boxGeometry args=${[2.38, 0.035, 0.62]} /></mesh>
             <mesh position=${[0.79, 0.895, 0]} material=${mats.metalSilver}><boxGeometry args=${[0.65, 0.01, 0.44]} /></mesh>
             <mesh position=${[0.79, 1.05, 0.20]} material=${mats.metalSilver}><cylinderGeometry args=${[0.015, 0.018, 0.30, 12]} /></mesh>
             <mesh position=${[-0.66, 0.90, 0]} material=${mats.metalDark}><boxGeometry args=${[0.74, 0.02, 0.48]} /></mesh>
-            <${RoundedBox} args=${[1.40, 0.72, 0.40]} radius=${0.008} position=${[0.44, 2.15, 0.10]} material=${mats.cabinetWhite} castShadow />
-            <mesh position=${[-0.66, 2.12, 0.06]} material=${mats.metalSilver} castShadow><boxGeometry args=${[0.84, 0.65, 0.46]} /></mesh>
-            <mesh position=${[0.44, 1.78, 0.0]}>
-              <boxGeometry args=${[1.32, 0.015, 0.03]} />
-              <meshStandardMaterial color="#ffffff" emissive="#fff7ed" emissiveIntensity=${isNight ? 2.5 : 1.2} />
-            </mesh>
+            ${!isHalf && html`
+              <group>
+                <${RoundedBox} args=${[1.40, 0.72, 0.40]} radius=${0.008} position=${[0.44, 2.15, 0.10]} material=${mats.cabinetWhite} castShadow />
+                <mesh position=${[-0.66, 2.12, 0.06]} material=${mats.metalSilver} castShadow><boxGeometry args=${[0.84, 0.65, 0.46]} /></mesh>
+                <mesh position=${[0.44, 1.78, 0.0]}>
+                  <boxGeometry args=${[1.32, 0.015, 0.03]} />
+                  <meshStandardMaterial color="#ffffff" emissive="#fff7ed" emissiveIntensity=${isNight ? 2.5 : 1.2} />
+                </mesh>
+              </group>
+            `}
           </group>
           <mesh position=${[-6.12, 0.28, 1.95]} castShadow><boxGeometry args=${[0.32, 0.56, 0.38]} /><meshStandardMaterial color="#e5dec9" roughness="0.88" /></mesh>
 
-          <!-- 北排整排餐櫃 (中心 Z=+1.26, 深0.40m, 總長334cm) -->
+          <!-- 北排整排餐櫃 (W94 + W120 + W120 = 334cm, 獨立分櫃) -->
           <group position=${[-4.62, 0, 1.26]}>
-            <${RoundedBox} args=${[3.34, 0.86, 0.40]} radius=${0.015} position=${[0, 0.43, 0]} material=${mats.cabinetWhite} castShadow receiveShadow />
+            <${RoundedBox} args=${[0.93, 0.86, 0.40]} radius=${0.01} position=${[-1.20, 0.43, 0]} material=${mats.cabinetWhite} castShadow receiveShadow />
+            <${RoundedBox} args=${[1.19, 0.86, 0.40]} radius=${0.01} position=${[-0.13, 0.43, 0]} material=${mats.cabinetWhite} castShadow receiveShadow />
+            <${RoundedBox} args=${[1.19, 0.86, 0.40]} radius=${0.015} position=${[1.07, 0.43, 0]} material=${mats.cabinetWhite} castShadow receiveShadow />
             <mesh position=${[0, 0.87, 0]} material=${mats.counterGray}><boxGeometry args=${[3.34, 0.025, 0.41]} /></mesh>
-            <${RoundedBox} args=${[3.34, 0.85, 0.38]} radius=${0.015} position=${[0, 2.15, 0]} material=${mats.lightWood} castShadow />
+            ${!isHalf && html`
+              <group>
+                <${RoundedBox} args=${[0.93, 0.85, 0.38]} radius=${0.01} position=${[-1.20, 2.15, 0]} material=${mats.lightWood} castShadow />
+                <${RoundedBox} args=${[1.19, 0.85, 0.38]} radius=${0.01} position=${[-0.13, 2.15, 0]} material=${mats.lightWood} castShadow />
+                <${RoundedBox} args=${[1.19, 0.85, 0.38]} radius=${0.015} position=${[1.07, 2.15, 0]} material=${mats.lightWood} castShadow />
+              </group>
+            `}
           </group>
 
           <!-- 後陽台 LG WashTower 洗乾衣塔 & 熱水器 -->
-          <${RoundedBox} args=${[0.70, 1.89, 0.72]} radius=${0.02} position=${[-7.05, 0.945, -0.95]} material=${mats.cabinetWhite} castShadow />
-          <${RoundedBox} args=${[0.24, 0.68, 0.38]} radius=${0.02} position=${[-6.56, 1.65, -0.15]} material=${mats.cabinetWhite} castShadow />
+          <${RoundedBox} args=${[0.70, isHalf ? 1.24 : 1.89, 0.72]} radius=${0.02} position=${[-7.05, isHalf ? 0.62 : 0.945, -0.95]} material=${mats.cabinetWhite} castShadow />
+          ${!isHalf && html`<${RoundedBox} args=${[0.24, 0.68, 0.38]} radius=${0.02} position=${[-6.56, 1.65, -0.15]} material=${mats.cabinetWhite} castShadow />`}
         </group>
       `;
     }
 
-    function StudyAndBedroomsAndBaths({ mats, isNight }) {
+    function StudyAndBedroomsAndBaths({ mats, isNight, wallMode }) {
+      const isHalf = wallMode === 'half';
       return html`
         <group>
           <!-- ==================== 1) 雙人電競飛鏢書房 (507x277cm, 寬敞防碰撞) ==================== -->
@@ -1152,34 +1246,70 @@
             <${RoundedBox} args=${[0.22, 0.28, 0.88]} radius=${0.03} position=${[-6.16, 2.48, -3.75]} rotation=${[0, Math.PI / 2, 0]} material=${mats.cabinetWhite} castShadow />
           </group>
 
-          <!-- ==================== 2) 主臥室 (335x399cm, 距衣櫃73.5cm/床尾119.5cm) ==================== -->
+          <!-- ==================== 2) 主臥室 (335x399cm, 滑門衣櫃+鏤空梳妝台+MALM床頭板) ==================== -->
           <group>
-            <${RoundedBox} args=${[2.55, 2.38, 0.65]} radius=${0.01} position=${[2.475, 1.19, -3.62]} material=${mats.lightWood} castShadow receiveShadow />
-            <${RoundedBox} args=${[0.80, 0.75, 0.50]} radius=${0.01} position=${[4.15, 0.375, -3.70]} material=${mats.lightWood} castShadow />
+            <!-- 滑門衣櫃 W255*D65*H238 (外框 + 3 扇錯層滑門 + 鋁框邊條) -->
+            <group position=${[2.475, 0, -3.62]}>
+              <mesh position=${[0, isHalf ? 0.62 : 1.19, -0.02]} material=${mats.lightWood} castShadow receiveShadow><boxGeometry args=${[2.55, isHalf ? 1.24 : 2.38, 0.58]} /></mesh>
+              ${[-0.84, 0, 0.84].map((sx, i) => html`
+                <${RoundedBox} key=${i} args=${[0.84, isHalf ? 1.22 : 2.34, 0.03]} radius=${0.004} position=${[sx, isHalf ? 0.61 : 1.17, i === 1 ? 0.305 : 0.285]} material=${mats.lightWood} castShadow />
+              `)}
+            </group>
+            <!-- 活動梳妝台 W80*D50*H75 (真實鏤空桌體 + 四腳化妝椅) -->
+            <group position=${[4.15, 0, -3.70]}>
+              <mesh position=${[0, 0.73, 0]} material=${mats.lightWood} castShadow receiveShadow><boxGeometry args=${[0.80, 0.035, 0.50]} /></mesh>
+              <mesh position=${[0, 0.66, 0]} material=${mats.cabinetWhite} castShadow><boxGeometry args=${[0.74, 0.11, 0.44]} /></mesh>
+              <mesh position=${[-0.38, 0.36, 0]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.035, 0.72, 0.48]} /></mesh>
+              <mesh position=${[0.38, 0.36, 0]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.035, 0.72, 0.48]} /></mesh>
+              <!-- 化妝椅 -->
+              <group position=${[0, 0, 0.45]}>
+                <${RoundedBox} args=${[0.36, 0.04, 0.36]} radius=${0.01} position=${[0, 0.44, 0]} material=${mats.fabricBeige} castShadow />
+                ${[[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]].map(([lx, lz], i) => html`
+                  <mesh key=${i} position=${[lx, 0.21, lz]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.028, 0.42, 0.028]} /></mesh>
+                `)}
+              </group>
+            </group>
+            <!-- 雙人加大床組 IKEA MALM W196*L209 + H100 木紋床頭板 -->
             <group position=${[3.44, 0, -1.58]} rotation=${[0, -Math.PI / 2, 0]}>
-              <${RoundedBox} args=${[1.96, 0.28, 2.09]} radius=${0.02} position=${[0, 0.16, 0]} material=${mats.lightWood} castShadow receiveShadow />
-              <${RoundedBox} args=${[1.88, 0.22, 2.00]} radius=${0.04} position=${[0, 0.38, 0]} material=${mats.cabinetWhite} castShadow />
-              <${RoundedBox} args=${[1.90, 0.12, 1.42]} radius=${0.04} position=${[0, 0.45, 0.28]} material=${mats.fabricBeige} castShadow />
-              <${RoundedBox} args=${[0.68, 0.12, 0.42]} radius=${0.04} position=${[-0.46, 0.54, -0.72]} material=${mats.cabinetWhite} castShadow />
-              <${RoundedBox} args=${[0.68, 0.12, 0.42]} radius=${0.04} position=${[0.46, 0.54, -0.72]} material=${mats.cabinetWhite} castShadow />
+              <${RoundedBox} args=${[1.98, 1.00, 0.06]} radius=${0.01} position=${[0, 0.50, -1.03]} material=${mats.lightWood} castShadow receiveShadow />
+              <${RoundedBox} args=${[1.96, 0.32, 2.09]} radius=${0.02} position=${[0, 0.19, 0]} material=${mats.lightWood} castShadow receiveShadow />
+              <${RoundedBox} args=${[1.88, 0.20, 1.98]} radius=${0.04} position=${[0, 0.41, 0.02]} material=${mats.cabinetWhite} castShadow />
+              <${RoundedBox} args=${[1.90, 0.12, 1.40]} radius=${0.04} position=${[0, 0.48, 0.28]} material=${mats.fabricBeige} castShadow />
+              <${RoundedBox} args=${[0.68, 0.12, 0.42]} radius=${0.04} position=${[-0.46, 0.57, -0.70]} material=${mats.cabinetWhite} castShadow />
+              <${RoundedBox} args=${[0.68, 0.12, 0.42]} radius=${0.04} position=${[0.46, 0.57, -0.70]} material=${mats.cabinetWhite} castShadow />
             </group>
             <mesh position=${[1.85, 0.48, -1.25]} material=${mats.cabinetWhite} castShadow><cylinderGeometry args=${[0.08, 0.14, 0.96, 16]} /></mesh>
-            <${RoundedBox} args=${[0.22, 0.28, 0.92]} radius=${0.03} position=${[4.44, 2.48, -1.95]} material=${mats.cabinetWhite} castShadow />
+            ${!isHalf && html`<${RoundedBox} args=${[0.22, 0.28, 0.92]} radius=${0.03} position=${[4.44, 2.48, -1.95]} material=${mats.cabinetWhite} castShadow />`}
           </group>
 
-          <!-- ==================== 3) 客房 (378x230cm, 床距衣櫃58cm淨走道, 零重疊) ==================== -->
+          <!-- ==================== 3) 客房 (378x230cm, 雙門滑門衣櫃+鏤空書桌+單人床) ==================== -->
           <group>
-            <!-- 北牆滑門衣櫃 W210*D62 (X:[-5.70, -3.60], Z:[-1.35, -0.73]) -->
-            <${RoundedBox} args=${[2.10, 2.30, 0.62]} radius=${0.01} position=${[-4.65, 1.15, -1.04]} material=${mats.cabinetWhite} castShadow receiveShadow />
-            <!-- 南牆單人床 L195(東西) x W106(南北) (X:[-4.495, -2.545], Z:[-0.15, +0.91]) -->
+            <!-- 北牆滑門衣櫃 W210*D62 (外框 + 2 扇錯層白色滑門) -->
+            <group position=${[-4.65, 0, -1.04]}>
+              <mesh position=${[0, isHalf ? 0.62 : 1.15, -0.02]} material=${mats.cabinetWhite} castShadow receiveShadow><boxGeometry args=${[2.10, isHalf ? 1.24 : 2.30, 0.56]} /></mesh>
+              <${RoundedBox} args=${[1.04, isHalf ? 1.22 : 2.26, 0.03]} radius=${0.004} position=${[-0.52, isHalf ? 0.61 : 1.13, 0.275]} material=${mats.cabinetWhite} castShadow />
+              <${RoundedBox} args=${[1.04, isHalf ? 1.22 : 2.26, 0.03]} radius=${0.004} position=${[0.52, isHalf ? 0.61 : 1.13, 0.295]} material=${mats.cabinetWhite} castShadow />
+            </group>
+            <!-- 南牆單人床 L195(東西) x W106(南北) -->
             <group position=${[-3.52, 0, 0.38]} rotation=${[0, -Math.PI / 2, 0]}>
               <${RoundedBox} args=${[1.06, 0.26, 1.95]} radius=${0.02} position=${[0, 0.15, 0]} material=${mats.lightWood} castShadow />
               <${RoundedBox} args=${[1.02, 0.20, 1.88]} radius=${0.04} position=${[0, 0.36, 0]} material=${mats.fabricBeige} castShadow />
               <${RoundedBox} args=${[0.58, 0.11, 0.36]} radius=${0.04} position=${[0, 0.50, -0.68]} material=${mats.cabinetWhite} castShadow />
             </group>
-            <!-- 西牆斑馬簾窗前書桌 W100*D58 (X:[-6.27, -5.69], Z:[-0.25, +0.75]) + 單椅 -->
-            <${RoundedBox} args=${[0.58, 0.74, 1.00]} radius=${0.01} position=${[-5.98, 0.37, 0.25]} material=${mats.lightWood} castShadow />
-            <${RoundedBox} args=${[0.38, 0.44, 0.38]} radius=${0.02} position=${[-5.42, 0.22, 0.25]} material=${mats.lightWood} castShadow />
+            <!-- 西牆斑馬簾窗前書桌 W100*D58 (真實鏤空桌體 + 四腳靠背單椅) -->
+            <group position=${[-5.98, 0, 0.25]}>
+              <mesh position=${[0, 0.73, 0]} material=${mats.lightWood} castShadow receiveShadow><boxGeometry args=${[0.58, 0.035, 1.00]} /></mesh>
+              <mesh position=${[0, 0.66, 0]} material=${mats.cabinetWhite} castShadow><boxGeometry args=${[0.52, 0.10, 0.92]} /></mesh>
+              <mesh position=${[0, 0.36, -0.48]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.56, 0.72, 0.035]} /></mesh>
+              <mesh position=${[0, 0.36, 0.48]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.56, 0.72, 0.035]} /></mesh>
+              <group position=${[0.54, 0, 0]} rotation=${[0, -Math.PI / 2, 0]}>
+                <${RoundedBox} args=${[0.40, 0.04, 0.38]} radius=${0.01} position=${[0, 0.44, 0]} material=${mats.fabricBeige} castShadow />
+                ${[[-0.16, -0.15], [0.16, -0.15], [-0.16, 0.15], [0.16, 0.15]].map(([lx, lz], i) => html`
+                  <mesh key=${i} position=${[lx, 0.21, lz]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.028, 0.42, 0.028]} /></mesh>
+                `)}
+                <mesh position=${[0, 0.68, -0.17]} material=${mats.lightWood} castShadow><boxGeometry args=${[0.36, 0.44, 0.03]} /></mesh>
+              </group>
+            </group>
           </group>
 
           <!-- ==================== 4) 主浴 (212x160cm) 與 次浴 (235x160cm) ==================== -->
@@ -1370,10 +1500,10 @@
           <${SoftShadows} size=${18} samples=${12} focus=${0.5} />
           <${LightingAndEnv} isNight=${isNight} />
           <${ArchitectureShell} mats=${mats} wallMode=${wallMode} showDimensions=${showDimensions} />
-          <${EntrywayAndDining} mats=${mats} isNight=${isNight} />
-          <${LivingRoomAndBalcony} mats=${mats} isNight=${isNight} />
-          <${KitchenAndLaundry} mats=${mats} isNight=${isNight} />
-          <${StudyAndBedroomsAndBaths} mats=${mats} isNight=${isNight} />
+          <${EntrywayAndDining} mats=${mats} isNight=${isNight} wallMode=${wallMode} />
+          <${LivingRoomAndBalcony} mats=${mats} isNight=${isNight} wallMode=${wallMode} />
+          <${KitchenAndLaundry} mats=${mats} isNight=${isNight} wallMode=${wallMode} />
+          <${StudyAndBedroomsAndBaths} mats=${mats} isNight=${isNight} wallMode=${wallMode} />
 
           ${showLabels && isOverviewHeight && ROOM_LABELS.map((r) => html`
             <${Html} key=${r.name} position=${r.pos} center>
